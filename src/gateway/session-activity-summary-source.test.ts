@@ -53,7 +53,7 @@ it("reuses complete actor context with the worker's byte bounds, anchors and rol
       makeEvent(4, "assistant", "é".repeat(40 * 1024)),
       exactCapEvent,
       makeEvent(6, "assistant", `${exactCapEvent.message.content}x`),
-      ...Array.from({ length: 64 }, (_, index) =>
+      ...Array.from({ length: 57 }, (_, index) =>
         makeEvent(index + 7, "user", `Question ${index}`),
       ),
     ];
@@ -143,7 +143,7 @@ it("reuses complete actor context with the worker's byte bounds, anchors and rol
         [previous(3), page(3, [events[3]], true)],
         [{ ...previous(5), omittedContent: false }, page(5, [events[5]], false)],
         [previous(6), page(6, [], true)],
-        [previous(7), { covered: 7, scannedMessages: 64, omitted: true }],
+        [previous(7), { covered: 7, scannedMessages: 57, omitted: true }],
         [
           { ...previous(1), formatRevision: ACTIVITY_SUMMARY_FORMAT_REVISION },
           { covered: 1, omitted: true },

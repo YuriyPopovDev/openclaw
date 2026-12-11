@@ -7,6 +7,7 @@ import { ACTIVITY_SUMMARY_FORMAT_REVISION } from "../config/sessions/activity-su
 type Batch = NonNullable<SessionActivitySummaryBatchResult>;
 
 export const ACTIVITY_SUMMARY_MAX_BYTES = 128 * 1024;
+const ACTIVITY_SUMMARY_MAX_MESSAGES = 64;
 
 /** The worker and complete actor replica apply the same incremental summary policy. */
 export function selectActivitySummaryBatch(params: {
@@ -30,8 +31,11 @@ export function selectActivitySummaryBatch(params: {
   ) {
     previous = undefined;
   }
-  const covered = previous?.coveredMessages ?? 0;
-  let batchSize = Math.min(64, snapshot.totalMessages - covered);
+  const covered = Math.max(
+    previous?.coveredMessages ?? 0,
+    snapshot.totalMessages - ACTIVITY_SUMMARY_MAX_MESSAGES,
+  );
+  let batchSize = snapshot.totalMessages - covered;
   const earlierOmission =
     previous?.omittedContent &&
     (previous.formatRevision === ACTIVITY_SUMMARY_FORMAT_REVISION ||

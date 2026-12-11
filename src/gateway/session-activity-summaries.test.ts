@@ -392,7 +392,7 @@ describe("Activity recap lifecycle with the canonical session store", () => {
     }
   });
 
-  it("backfills chronological chunks cumulatively and shares the durable result across viewers and restart", async () => {
+  it("recaps only the latest messages and shares the durable result across viewers and restart", async () => {
     await messages(70);
     await transcript(
       Array.from({ length: 129 }, (_, offset) => ({
@@ -441,34 +441,35 @@ describe("Activity recap lifecycle with the canonical session store", () => {
     });
     expect(parse.mock.calls.some(([json]) => json.includes(unrelatedLabel))).toBe(false);
     parse.mockRestore();
-    expect(complete).toHaveBeenCalledTimes(3);
-    const [first, second] = complete.mock.calls.map(([request]) => request);
+    expect(complete).toHaveBeenCalledTimes(1);
+    const first = complete.mock.calls[0]![0];
     expect(first).toMatchObject({
       model: "utility",
       provider: "test",
       purpose: "session-activity-summary",
     });
-    const [firstPrompt, secondPrompt] = [first, second].map((request) =>
-      JSON.parse(request!.prompt),
-    );
-    expect(firstPrompt.messages[0]).toContain("Outcome 0");
-    expect(firstPrompt.messages.at(-1)).toContain("Outcome 63");
-    expect(secondPrompt).toMatchObject({ previousRecap: "Recap through batch 1." });
-    expect(secondPrompt.messages.at(-1)).toContain("Outcome 69");
-    expect(JSON.parse(complete.mock.calls[2]![0].prompt).messages).toEqual([
-      "assistant: Shipped the fix. Waiting for review.",
-    ]);
-    expect(complete.mock.calls.map(([request]) => request.prompt).join("\n")).not.toMatch(
-      /Internal tool log dump|internal_tool|Old progress/,
-    );
+    expect(JSON.parse(first.prompt)).toMatchObject({
+      previousRecap: "",
+      messages: ["assistant: Shipped the fix. Waiting for review."],
+    });
+    expect(first.prompt).not.toMatch(/Outcome|Internal tool log dump|internal_tool|Old progress/);
     expect(read()).toMatchObject({
       activitySummary: { coveredMessages: 199, totalMessages: 199, version: 1 },
       updatedAt: originalActivity,
     });
+    await messages(70, 199);
+    await awaitPublication(() => ensureRecap(target));
+    expect(complete).toHaveBeenCalledTimes(2);
+    const latestPrompt = JSON.parse(complete.mock.calls[1]![0].prompt);
+    expect(latestPrompt).toMatchObject({ previousRecap: "Recap through batch 1." });
+    expect(latestPrompt.messages).toHaveLength(64);
+    expect(latestPrompt.messages[0]).toContain("Outcome 205");
+    expect(latestPrompt.messages.at(-1)).toContain("Outcome 268");
+    expect(read()?.activitySummary).toMatchObject({ coveredMessages: 269, totalMessages: 269 });
     await service.dispose();
     service = createService();
     expect(await ensureRecap(target)).toMatchObject({ state: "current" });
-    expectProgress("current", 3);
+    expectProgress("current", 2);
   });
 
   it("keeps describe non-current while the newer first-turn recap is queued or held", async () => {
